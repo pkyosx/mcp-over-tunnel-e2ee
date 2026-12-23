@@ -1,0 +1,73 @@
+# MCP over a tunnel, end-to-end encrypted
+
+A tunnel is the easy way to reach an MCP server on your own computer, but some tunnels decrypt HTTPS along the way and can read every tool call. This example runs standard TLS 1.3 inside the connection, so the tunnel sees only ciphertext.
+
+**Read the article:** [English](docs/article.md) · [繁體中文](docs/article.zh-TW.md)
+
+## See it for yourself
+
+You need [Go](https://go.dev/dl/) 1.26 or newer. Everything runs locally, so you don't need a tunnel to try it.
+
+```bash
+git clone https://github.com/pkyosx/mcp-over-tunnel-e2ee
+cd mcp-over-tunnel-e2ee
+go run ./cmd/demo
+```
+
+Once a tunnel has decrypted HTTPS, it is holding plain HTTP. So the demo runs over HTTP: it makes the same tool call with and without encryption and prints what a tunnel in the middle sees. The tunnel then tries to impersonate the server, change an answer and replay a call. A recorded run is in [`docs/demo-output.txt`](docs/demo-output.txt).
+
+## Connect it to Claude Code
+
+From the folder you cloned, install both programs. They go to `$(go env GOPATH)/bin`, which has to be on your `PATH`:
+
+```bash
+go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-client
+```
+
+Start the server:
+
+```bash
+mcp-e2ee-server
+```
+
+It prints a code and the command that adds it to Claude Code. Leave it running, paste the command into another terminal, and ask Claude to play guess-the-number:
+
+```text
+Code: K7QXM2VHD4RZT6WNB3JYPC5LGE
+
+Add it to Claude Code:
+  claude mcp add my-mcp --env MCP_E2EE_CODE=K7QXM2VHD4RZT6WNB3JYPC5LGE -- mcp-e2ee-client http://127.0.0.1:8787
+```
+
+Any other MCP host can run `mcp-e2ee-client` as a stdio server with the same environment variable. The code works like a password: whoever has it can connect.
+
+| To… | Do this |
+| --- | --- |
+| protect your own MCP server | Start the server with `-forward http://127.0.0.1:3000/mcp` |
+| connect from another computer | Start the server with `-listen 0.0.0.0:8787` and use its address in the command |
+| go through a tunnel | Point the tunnel at the server, and use the tunnel's address in the command. The tunnel has to support WebSockets |
+| keep the same code after a restart | Set `MCP_E2EE_CODE` to it when you start the server |
+
+If a tunnel used to lead straight to your MCP server, close it. Otherwise the unencrypted way in stays open.
+
+## What is in here
+
+| Path | What it does |
+| --- | --- |
+| [`channel/`](channel/channel.go) | The encrypted connection: TLS 1.3 inside a WebSocket, with one code shared by both ends |
+| [`callid/`](callid/callid.go) | Makes a retried tool call run only once |
+| [`game/`](game/game.go) | The guess-the-number MCP server, built with the official Go SDK |
+| [`cmd/`](cmd) | The server, the client and the demo |
+| [`internal/faketunnel/`](internal/faketunnel/faketunnel.go) | Sits in the middle of an HTTP connection, looks inside and misbehaves on request |
+
+Run the tests with `go test -race ./...`.
+
+## Limits
+
+This is an example to learn from, not a finished product. It doesn't hide connection times, traffic size or IP addresses, it can't protect a compromised computer, and it passes on MCP tools only. The article covers [what it doesn't protect](docs/article.md#what-it-doesnt-protect) and [what to know before you rely on it](docs/article.md#before-you-rely-on-it).
+
+## Where this comes from
+
+[OffiCraft](https://github.com/pkyosx/OffiCraft), an open-source AI office that runs on your own computers, uses this approach in its [encrypted channel](https://github.com/pkyosx/OffiCraft/blob/main/docs/guide/security.md#encrypted-channel).
+
+[MIT license](LICENSE)

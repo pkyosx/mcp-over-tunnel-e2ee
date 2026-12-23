@@ -22,7 +22,7 @@ go run ./cmd/demo
 
 - **MCP client**：就是 Claude Code 自己，不用改。
 - **MCP proxy**：一個小程式，和 Claude Code 在同一台電腦，負責加密。
-- **MCP server**：猜數字遊戲，在你自己的電腦上。`reset_number` 重新選一個 1 到 100 的數字，`guess_number` 回答太大、太小或猜中。
+- **MCP server**：猜數字遊戲，在你自己的電腦上。`reset_number` 重新選一個 1 到 100 的數字，`guess_number` 回答太大、太小或猜中。加密時，外面會多包一層，負責解密和確認對方身分，遊戲本身不用改。
 
 先不用 proxy，讓 client 直接經過 tunnel 連線。demo 裡用一個小程式代替 Claude Code。
 
@@ -64,11 +64,11 @@ HTTPS 的安全來自 TLS，而 TLS 靠的是這幾個概念：
 
 有了 code，兩端就能算出對方該有哪一把長期公鑰。這把公鑰從 tunnel 送到時，拿 code 一比對，被掉包就斷線。再用它驗證簽章，就能確認一次性公鑰也沒被換掉。這樣一來，公鑰就算經過不可信的通道，也能安全送達。
 
-OffiCraft 也用同樣的概念。安裝指令裡有一次性代碼，以及辨認 server 所需的資訊，讓機器和 server 能互相確認。要求只走加密通道之後，加入新瀏覽器時輸入的密碼也有同樣的作用，而且密碼不會傳出去。
+我正在開發的 [OffiCraft](#officraft-怎麼做) 也用同樣的概念（後面會介紹）。安裝指令裡有一次性代碼，以及辨認 server 所需的資訊，讓機器和 server 能互相確認。要求只走加密通道之後，加入新瀏覽器時輸入的密碼也有同樣的作用，而且密碼不會傳出去。
 
 ![加密流程圖](assets/flow.zh.svg)
 
-我沒有自己發明加密方法。外層是 WebSocket，走 HTTP 或 HTTPS 都可以；裡面是標準的 TLS 1.3，用 Go 內建的函式庫。MCP 的請求原樣通過，所以你的 MCP server 不用改。核心程式在 [`channel/channel.go`](../channel/channel.go)。
+我沒有自己發明加密方法。外層是 WebSocket，走 HTTP 或 HTTPS 都可以；裡面是標準的 TLS 1.3，用 Go 內建的函式庫。proxy 會把工具名稱和參數照樣轉給 server，server 收到的仍是一般的 MCP 請求，所以你的 MCP server 不用改。核心程式在 [`channel/channel.go`](../channel/channel.go)。
 
 ## 加密之後：tunnel 只看得到交握和密文
 
@@ -233,7 +233,7 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 - **所有 proxy 共用一組 code**：想擋掉其中一台電腦，就得幫全部的 proxy 換 code。
 - **每次重新啟動都會換 code**：想沿用同一組，啟動 server 時設定相同的環境變數 `MCP_E2EE_CODE`。請沿用 server 印過的 code，自己編的可能被猜中。
 - **呼叫編號**：只存在記憶體裡，重新啟動就會消失，而且只記得最近 1,024 筆。
-- **斷線不等於取消**：有編號的呼叫會繼續執行，這樣重送時才拿得到結果。
+- **斷線不等於取消**：斷線後，工具可能還會繼續執行。有編號的呼叫一定會做完，這樣重送時才拿得到結果。
 - **只轉送工具**：不包含 resources、prompts 和進度更新，工具清單也只在啟動時讀取一次。
 - **還不支援 `Authorization` 標頭**：所以無法連到需要 token 的 MCP server。
 - **沒有連線數上限**：陌生人進不來，但可以大量開連線來占用資源。沒有動靜的連線，大約 20 秒後會關閉。

@@ -3,6 +3,7 @@ package proxy_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -64,9 +65,11 @@ func TestWrongCodeIsAnError(t *testing.T) {
 	defer srv.Close()
 	origin := httptest.NewServer(srv)
 	defer origin.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	_, far := mcp.NewInMemoryTransports()
-	err = proxy.Run(t.Context(), &channel.Dialer{URL: origin.URL, Code: channel.NewCode()}, far)
-	if err == nil || !strings.Contains(err.Error(), channel.ErrWrongPeer.Error()) {
+	err = proxy.Run(ctx, &channel.Dialer{URL: origin.URL, Code: channel.NewCode()}, far)
+	if !errors.Is(err, channel.ErrWrongPeer) {
 		t.Fatalf("got %v, want ErrWrongPeer", err)
 	}
 }

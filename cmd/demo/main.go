@@ -238,10 +238,11 @@ func impersonate(ctx context.Context, _ string) error {
 	defer srv.Close()
 
 	d := &channel.Dialer{URL: "http://" + ln.Addr().String(), Code: channel.NewCode()}
-	if _, err = d.Dial(ctx); !errors.Is(err, channel.ErrWrongPeer) {
+	_, far := mcp.NewInMemoryTransports()
+	if err = proxy.Run(ctx, d, far); !errors.Is(err, channel.ErrWrongPeer) {
 		return fmt.Errorf("the proxy accepted an impostor (err=%v)", err)
 	}
-	fmt.Println("REFUSED by the proxy:", rootCause(err))
+	fmt.Println("REFUSED by the proxy:", channel.ErrWrongPeer)
 	return nil
 }
 

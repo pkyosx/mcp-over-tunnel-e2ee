@@ -22,7 +22,7 @@ In the example, Claude Code plays guess-the-number:
 
 - **MCP client:** Claude Code itself. Nothing about it changes.
 - **MCP proxy:** a small program on the same computer as Claude Code. It does the encryption.
-- **MCP server:** the game, on your own computer. `reset_number` picks a new number from 1 to 100, and `guess_number` answers too high, too low or correct.
+- **MCP server:** the game, on your own computer. `reset_number` picks a new number from 1 to 100, and `guess_number` answers too high, too low or correct. With encryption on, a wrapper around it decrypts and checks who is calling. The game itself doesn't change.
 
 First, leave out the proxy and let the client connect straight through the tunnel. In the demo, a small program stands in for Claude Code.
 
@@ -64,11 +64,11 @@ The tunnel can't be trusted to deliver a public key, because it could swap the k
 
 From the code, each end can work out which long-term public key the other must have. When that key arrives through the tunnel, the end checks it against the code and hangs up if it was swapped. The signature made with it then vouches for the one-time key. That is how a public key can cross a channel you don't trust.
 
-OffiCraft uses the same idea. Its install command carries a one-time code and what the machine needs to recognize the server, so the two can check each other. Once OffiCraft requires its encrypted channel, the password you type to add a browser does this too, without ever being sent.
+[OffiCraft](#how-officraft-does-it), a project of mine described below, uses the same idea. Its install command carries a one-time code and what the machine needs to recognize the server, so the two can check each other. Once OffiCraft requires its encrypted channel, the password you type to add a browser does this too, without ever being sent.
 
 ![Encryption flow](assets/flow.en.svg)
 
-I didn't invent any cryptography. On the outside is a WebSocket, over HTTP or HTTPS. Inside it is standard TLS 1.3 from Go's own library. MCP requests travel through unchanged, so your MCP server doesn't need to change either. The core is in [`channel/channel.go`](../channel/channel.go).
+I didn't invent any cryptography. On the outside is a WebSocket, over HTTP or HTTPS. Inside it is standard TLS 1.3 from Go's own library. The proxy passes on each tool name and its arguments, and the server still receives ordinary MCP requests, so your MCP server doesn't need to change either. The core is in [`channel/channel.go`](../channel/channel.go).
 
 ## With encryption: the tunnel sees a handshake and ciphertext
 
@@ -233,7 +233,7 @@ I kept this example small enough to read in full. For real use, keep in mind:
 - **All proxies share one code.** To shut out one computer, you have to change the code on all of them.
 - **The code changes on every restart.** To keep it, start the server with the same `MCP_E2EE_CODE` environment variable. Reuse a code the server printed. One you make up could be guessed.
 - **Call IDs** are kept in memory. They are lost on restart, and only the latest 1,024 are remembered.
-- **Hanging up doesn't cancel** a call that has a call ID. It keeps running so that a resend can collect the result.
+- **Hanging up may not cancel a call.** The tool can keep running after the connection drops. A call that has a call ID always runs to the end, so that a resend can collect the result.
 - **Only tools are passed on**, not resources, prompts or progress updates. The list of tools is read once, at startup.
 - **`Authorization` headers aren't supported yet**, so it can't connect to an MCP server that needs a token.
 - **There is no connection limit.** Strangers can't get in, but they can use up resources by opening many connections. One that goes quiet is closed after about 20 seconds.

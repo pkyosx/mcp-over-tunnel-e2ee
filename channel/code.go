@@ -1,7 +1,7 @@
 // Package channel runs standard TLS 1.3 inside a WebSocket, so that whoever
 // carries the connection sees only ciphertext, even over plain HTTP.
 //
-// The code reaches the client over a second channel: a person copies it. With it,
+// The code reaches the proxy over a second channel: a person copies it. With it,
 // each end can tell whether the public key that arrives over the first channel
 // really belongs to the other. No certificate authority is involved, and the
 // code itself is never sent.

@@ -1,5 +1,7 @@
 # MCP over a tunnel, end-to-end encrypted
 
+English · [繁體中文](README.zh-TW.md)
+
 A tunnel is the easy way to reach an MCP server on your own computer, but one that decrypts HTTPS along the way can read every tool call. This example doesn't trust the tunnel: it runs standard TLS 1.3 inside the connection, so the tunnel sees only ciphertext.
 
 **[Read the article](docs/article.md)** for how it works, step by step.

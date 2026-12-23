@@ -4,9 +4,9 @@
 
 Say you run an MCP server on your own computer and want an AI elsewhere to use it. A tunnel is the easy way: one command gives you a public address, and you never touch domains, certificates or HTTPS.
 
-Not all tunnels work the same way, though. Some decrypt HTTPS along the way, which means your content could, in theory, end up in a log in plain text. I'm not suggesting that anyone looks. I just don't want my privacy to depend entirely on someone else's service.
+But everything you send passes through someone else's service, and a tunnel that decrypts HTTPS along the way can read all of it. So this article starts from one rule: **don't trust the tunnel**, whichever one you use.
 
-So I added my own layer of encryption inside the tunnel. This article shows how it works, and you can watch the difference on your own computer:
+The answer is your own layer of encryption inside the tunnel, which works the same over any tunnel that supports WebSockets. Here is how it works, and you can watch the difference on your own computer:
 
 ```bash
 git clone https://github.com/pkyosx/mcp-over-tunnel-e2ee
@@ -15,17 +15,6 @@ go run ./cmd/demo
 ```
 
 You need [Go](https://go.dev/dl/) 1.26 or newer. Everything runs locally, so you don't need a tunnel to try it.
-
-## Do you need this?
-
-Check where your tunnel decrypts. If that only ever happens on your own devices, nobody in between can read your content, and **you may not need this at all**.
-
-It is worth having if:
-
-- your tunnel decrypts along the way, or you can't tell whether it does
-- you want to decide for yourself who can connect, instead of leaving it to an account with a provider. If routing is set in a provider's dashboard, anyone who gets into your account may be able to redirect your traffic.
-
-With your own layer in place, you no longer have to study each provider. It works the same over any tunnel that supports WebSockets.
 
 ## Without encryption: the tunnel sees everything
 

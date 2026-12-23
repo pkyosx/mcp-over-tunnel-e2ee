@@ -58,7 +58,7 @@ func main() {
 	fmt.Printf(`Code: %s
 
 Add it to Claude Code:
-  claude mcp add my-mcp --env MCP_E2EE_CODE=%s -- mcp-e2ee-client http://%s
+  claude mcp add my-mcp --env MCP_E2EE_CODE=%s -- mcp-e2ee-proxy http://%s
 %s`, code, code, host, note)
 	// Without these, strangers could hold connections open forever. They end once
 	// a request becomes a channel, which has its own.

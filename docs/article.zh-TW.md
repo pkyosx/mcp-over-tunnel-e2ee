@@ -18,7 +18,13 @@ go run ./cmd/demo
 
 ## 沒有加密：tunnel 什麼都看得到
 
-範例是一個用 MCP server 做的猜數字遊戲：`reset_number` 重新選一個 1 到 100 的數字，`guess_number` 回答太大、太小或猜中。
+範例是讓 Claude Code 玩猜數字：
+
+- **MCP client**：就是 Claude Code 自己，不用改。
+- **MCP proxy**：一個小程式，和 Claude Code 在同一台電腦，負責加密。
+- **MCP server**：猜數字遊戲，在你自己的電腦上。`reset_number` 重新選一個 1 到 100 的數字，`guess_number` 回答太大、太小或猜中。
+
+先不用 proxy，讓 client 直接經過 tunnel 連線。demo 裡用一個小程式代替 Claude Code。
 
 tunnel 解開 HTTPS 之後，拿到的就是一般的 HTTP。所以 demo 直接跑在 HTTP 上，中間放一個假的 tunnel，把經過的內容印出來。client 猜 50 時，假 tunnel 看到的是：
 
@@ -47,14 +53,14 @@ HTTPS 的安全來自 TLS，而 TLS 靠的是這幾個概念：
 - **Signature（簽章）**：兩端各自證明，一次性公鑰真的是自己送的，沒有在途中被掉包。
 - **Encryption（加密）**：用密鑰把內容鎖起來，只要改一個字，對方就會發現。
 
-合起來，就能把中間的人擋在外面，前提是**兩端能確認簽章真的屬於對方**。一般網站把這件事交給憑證機構，這裡只靠一組 code。
+合起來，就能把中間的人擋在外面，前提是**兩端能確認簽章真的屬於對方**。這裡的兩端，就是 proxy 和 server。一般網站把這件事交給憑證機構，這裡只靠一組 code。
 
 ### 用第二條通道傳 code
 
 不能放心讓 tunnel 傳公鑰，因為它可以換成自己的公鑰。所以要有一樣東西，走另一條路交給對方：
 
 - **第一條通道是 tunnel**：其他內容都走這裡，包括雙方的公鑰。
-- **第二條通道是你自己**：server 啟動時會印出一組隨機的 code，由你複製到 client，不經過 tunnel。
+- **第二條通道是你自己**：server 啟動時會印出一組隨機的 code，由你複製到 proxy，不經過 tunnel。
 
 有了 code，兩端就能算出對方該有哪一把長期公鑰。這把公鑰從 tunnel 送到時，拿 code 一比對，被掉包就斷線。再用它驗證簽章，就能確認一次性公鑰也沒被換掉。這樣一來，公鑰就算經過不可信的通道，也能安全送達。
 
@@ -66,32 +72,32 @@ OffiCraft 也用同樣的概念。安裝指令裡有一次性代碼，以及辨�
 
 ## 加密之後：tunnel 只看得到交握和密文
 
-同樣再猜一次 50。首先，建立 WebSocket 連線：
+現在加上 proxy，同樣再猜一次 50。首先，建立 WebSocket 連線：
 
 ```text
-[client → server] GET /channel HTTP/1.1
+[proxy → server] GET /channel HTTP/1.1
     …
     Connection: Upgrade
     …
     Upgrade: websocket
     …
-[server → client] HTTP/1.1 101 Switching Protocols
+[server → proxy] HTTP/1.1 101 Switching Protocols
 ```
 
 tunnel 知道有人連到 `/channel`，但看不出裡面是 MCP。接著是交換鑰匙，這一段還是明文：
 
 ```text
-[client → server] ClientHello, readable
-    random        c7b4526e242032904d104b01…
+[proxy → server] ClientHello, readable
+    random        0e520eea85468616c4d19cc5…
     ciphers       TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256
     version       TLS 1.3
-    one-time key  X25519MLKEM768, 1216 bytes: cf909c16dba66981b6b62217…
-    one-time key  X25519, 32 bytes: d637f2716c96a9042106b98b…
-[server → client] ServerHello, readable
-    random        b1813805e20b0ab792ba6e12…
+    one-time key  X25519MLKEM768, 1216 bytes: c6838720659bb82501815202…
+    one-time key  X25519, 32 bytes: 1399f1e293dac22059aae4f5…
+[server → proxy] ServerHello, readable
+    random        e60a34241d2f96cc5d383434…
     cipher        TLS_AES_128_GCM_SHA256
     version       TLS 1.3
-    one-time key  X25519MLKEM768, 1120 bytes: 097ff3a10ee60d36492767b8…
+    one-time key  X25519MLKEM768, 1120 bytes: e1f88ad900dbb6de2f5d8b09…
 ```
 
 - `random` 每次連線都不同，所以錄下來的連線無法重播。
@@ -100,23 +106,25 @@ tunnel 知道有人連到 `/channel`，但看不出裡面是 MCP。接著是交�
 tunnel 拿到了兩把公鑰，還是算不出密鑰。之後全部都是密文，只有 `ChangeCipherSpec` 例外，它是為了相容舊網路設備而保留的固定訊息：
 
 ```text
-[server → client] ChangeCipherSpec (a leftover for old middleboxes, carries nothing)
-[server → client] ciphertext, 23 bytes: a581edc4a136d528ac7039e6c337c032…
-[server → client] ciphertext, 82 bytes: 3b282cce98e6186733c2f82093f442dc…
-[server → client] ciphertext, 206 bytes: 57481c4a298a40f6249b7984db6a473d…
-[server → client] ciphertext, 89 bytes: bddd1a9e9372836376c61716d8e834ec…
-[server → client] ciphertext, 53 bytes: 1b07ac25faad4fb00f9d1fb6d32edfdb…
-[client → server] ChangeCipherSpec (a leftover for old middleboxes, carries nothing)
-[client → server] ciphertext, 206 bytes: be6bef75f1e0d4cf661fd421f274ff25…
-[client → server] ciphertext, 89 bytes: abe146c48afdb211287c47c77d409a74…
-[client → server] ciphertext, 53 bytes: 5dcf4e8b5cf4a51c733a2d10e0911fe4…
-[client → server] ciphertext, 553 bytes: 1506d30d5395b0f01524159557d1a65f…
-[server → client] ciphertext, 495 bytes: b1f72009980ea5c1afd35bb45ca76ce6…
-[client → server] ciphertext, 615 bytes: d8b2c70a87fafe851c6d9cbe64763cc1…
-[server → client] ciphertext, 450 bytes: 9a4f76e314c459283881aa7550cb502c…
+[server → proxy] ChangeCipherSpec (a leftover for old middleboxes, carries nothing)
+[server → proxy] ciphertext, 23 bytes: ad582d75f99d494df1cba0d648bf5ed5…
+[server → proxy] ciphertext, 82 bytes: 913916dd85e481a8930add58fb9e6170…
+[server → proxy] ciphertext, 206 bytes: 124722b03640330dc3ebe2b7a6ca6005…
+[server → proxy] ciphertext, 89 bytes: 37cec54ca7ea25b5d78f409933b71032…
+[server → proxy] ciphertext, 53 bytes: c9f8af12af92c7a46a2de372d087e50c…
+[proxy → server] ChangeCipherSpec (a leftover for old middleboxes, carries nothing)
+[proxy → server] ciphertext, 206 bytes: 361e80c4c2fdcd5818325da719b01276…
+[proxy → server] ciphertext, 89 bytes: ad9889a653f2f47fead5969105538ac8…
+[proxy → server] ciphertext, 53 bytes: 207c642b95ea065e1c7dd2c9fb242e83…
+[proxy → server] ciphertext, 552 bytes: 2c1042a433263f7117d52822b066ad21…
+[server → proxy] ciphertext, 495 bytes: 8d1eca7d55da3b81014e9489d8e67d02…
+[proxy → server] ciphertext, 542 bytes: bebb8d5bf8c22e073e715bf69d98b70e…
+[server → proxy] ciphertext, 1249 bytes: 94befeb9fa0cb9df6520b8c2263d7fc6…
+[proxy → server] ciphertext, 614 bytes: 922a7682f37fb7e3097a4b435aee8214…
+[server → proxy] ciphertext, 450 bytes: 88815b44a7124e8ec695c251e9b8545e…
 ```
 
-兩端各自到 53 bytes 那一筆為止，[都還在交握](https://www.rfc-editor.org/rfc/rfc8446#section-2)，也就是協商密鑰、確認彼此身分的階段。這些是用 code 算出的長期公鑰、簽章和結束訊息，而且都已經加密。之後才是 MCP 的內容，最後兩筆 615 和 450 bytes，就是「猜 50」和「太大」。
+兩端各自到 53 bytes 那一筆為止，[都還在交握](https://www.rfc-editor.org/rfc/rfc8446#section-2)，也就是協商密鑰、確認彼此身分的階段。這些是用 code 算出的長期公鑰、簽章和結束訊息，而且都已經加密。之後才是 MCP 的內容：proxy 連上 server、取得工具清單，再轉送呼叫。最後兩筆 614 和 450 bytes，就是「猜 50」和「太大」。
 
 最後，demo 會搜尋 tunnel 看到的每一個 byte：
 
@@ -135,8 +143,8 @@ tunnel 拿到了兩把公鑰，還是算不出密鑰。之後全部都是密文�
 
 | tunnel 的動作 | 沒有加密 | 有加密 |
 | --- | --- | --- |
-| 冒充 server | 看不出異狀 | 沒有 code，client 斷線 |
-| 把「太大」改成「太小」 | client 信以為真，永遠猜不中 | 驗證失敗，client 斷線 |
+| 冒充 server | 看不出異狀 | 沒有 code，proxy 斷線 |
+| 把「太大」改成「太小」 | client 信以為真，永遠猜不中 | 驗證失敗，proxy 斷線 |
 | 把同一次猜測再送一次 | 多算一次 | 驗證失敗，次數不變 |
 | 重播錄下來的連線 | 多算一次 | 交握失敗，什麼都沒執行 |
 | 自己連上 server | 直接進得去 | 沒有 code，server 拒絕 |
@@ -152,16 +160,16 @@ Plain retry: one guess, but the game counted 2
 Retry with the same call id: the game counted 1 and the client got {"attempts":1,"result":"too high"}
 ```
 
-這只能處理 client 程式的自動重送。如果重送也失敗，AI 決定再呼叫一次，那就是新的呼叫，會有新的編號。付款這類操作，還是要靠訂單號碼之類的資料來防止重複。
+這只能處理程式的自動重送。如果重送也失敗，AI 決定再呼叫一次，那就是新的呼叫，會有新的編號。付款這類操作，還是要靠訂單號碼之類的資料來防止重複。
 
-呼叫編號是這個範例自己的做法，不是 MCP 的標準。只有 demo 的 client 會送出編號；下面要安裝的 `mcp-e2ee-client` 不會，`-forward` 也不會替你的 server 防止重複。程式在 [`callid/callid.go`](../callid/callid.go)。
+呼叫編號是這個範例自己的做法，不是 MCP 的標準。只有 demo 的這一段會送出編號；`mcp-e2ee-proxy` 不會，`-forward` 也不會替你的 server 防止重複。程式在 [`callid/callid.go`](../callid/callid.go)。
 
 ## 接上 Claude Code
 
-端對端加密需要兩端都執行一個程式。在這個範例裡，兩端各是一個小程式。在剛才 clone 的資料夾裡安裝，程式會放在 `$(go env GOPATH)/bin`，這個資料夾要在你的 `PATH` 裡：
+client 就是 Claude Code，所以只要安裝 server 和 proxy。在剛才 clone 的資料夾裡安裝，程式會放在 `$(go env GOPATH)/bin`，這個資料夾要在你的 `PATH` 裡：
 
 ```bash
-go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-client
+go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-proxy
 ```
 
 啟動 server：
@@ -176,7 +184,7 @@ mcp-e2ee-server
 Code: K7QXM2VHD4RZT6WNB3JYPC5LGE
 
 Add it to Claude Code:
-  claude mcp add my-mcp --env MCP_E2EE_CODE=K7QXM2VHD4RZT6WNB3JYPC5LGE -- mcp-e2ee-client http://127.0.0.1:8787
+  claude mcp add my-mcp --env MCP_E2EE_CODE=K7QXM2VHD4RZT6WNB3JYPC5LGE -- mcp-e2ee-proxy http://127.0.0.1:8787
 ```
 
 把那行指令貼到另一個終端機執行，再請 Claude 玩猜數字。我就是這樣做的，Claude Code 順利玩完了一局。
@@ -187,7 +195,7 @@ Add it to Claude Code:
 mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 ```
 
-**要經過 tunnel**，把 tunnel 指向 `mcp-e2ee-server`，再把指令裡的網址換成 tunnel 的網址，http 或 https 都可以。如果 Claude Code 在另一台電腦上，那台也要安裝 `mcp-e2ee-client`。接著關掉直接通往 MCP server 的 tunnel，否則沒加密的入口還開著。
+**要經過 tunnel**，把 tunnel 指向 `mcp-e2ee-server`，再把指令裡的網址換成 tunnel 的網址，http 或 https 都可以。如果 Claude Code 在另一台電腦上，那台也要安裝 `mcp-e2ee-proxy`。接著關掉直接通往 MCP server 的 tunnel，否則沒加密的入口還開著。
 
 **不適用的情況**：client 必須能執行程式。只能填網址的 client，沒有地方加這一層。例如 Claude 的 custom connector，就是[從 Anthropic 的雲端連過來](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)。
 
@@ -222,7 +230,7 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 
 我刻意把範例寫得很小，讓你可以整份讀完。要正式使用，請留意：
 
-- **所有 client 共用一組 code**：想擋掉其中一個，就得幫全部的 client 換 code。
+- **所有 proxy 共用一組 code**：想擋掉其中一台電腦，就得幫全部的 proxy 換 code。
 - **每次重新啟動都會換 code**：想沿用同一組，啟動 server 時設定相同的環境變數 `MCP_E2EE_CODE`。請沿用 server 印過的 code，自己編的可能被猜中。
 - **呼叫編號**：只存在記憶體裡，重新啟動就會消失，而且只記得最近 1,024 筆。
 - **斷線不等於取消**：有編號的呼叫會繼續執行，這樣重送時才拿得到結果。

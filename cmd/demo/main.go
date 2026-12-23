@@ -1,5 +1,6 @@
-// Command demo plays both ends and a tunnel in the middle on this computer,
-// and shows what the tunnel gets to see with and without the inner encryption.
+// Command demo runs the server, the proxy and a tunnel between them on this
+// computer, and shows what the tunnel gets to see with and without the inner
+// encryption. A small MCP client stands in for Claude Code.
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 	"github.com/pkyosx/mcp-over-tunnel-e2ee/channel"
 	"github.com/pkyosx/mcp-over-tunnel-e2ee/game"
 	"github.com/pkyosx/mcp-over-tunnel-e2ee/internal/faketunnel"
+	"github.com/pkyosx/mcp-over-tunnel-e2ee/proxy"
 )
 
 // The demo fixes the number so that every run reads the same.
@@ -94,17 +96,32 @@ func newStage(encrypt bool) (*stage, error) {
 	return s, nil
 }
 
-func connect(ctx context.Context, endpoint string, hc *http.Client) (*mcp.ClientSession, error) {
-	return mcp.NewClient(&mcp.Implementation{Name: "demo-client", Version: "1.0.0"}, nil).
-		Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: hc, DisableStandaloneSSE: true, MaxRetries: -1}, nil)
+// connect starts the stand-in for Claude Code.
+func connect(ctx context.Context, t mcp.Transport) (*mcp.ClientSession, error) {
+	return mcp.NewClient(&mcp.Implementation{Name: "demo-client", Version: "1.0.0"}, nil).Connect(ctx, t, nil)
 }
+
+func overHTTP(endpoint string, hc *http.Client) mcp.Transport {
+	return &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: hc, DisableStandaloneSSE: true, MaxRetries: -1}
+}
+
+func (s *stage) dialer() *channel.Dialer { return &channel.Dialer{URL: s.tunnel.URL, Code: s.code} }
 
 func (s *stage) connectPlain(ctx context.Context) (*mcp.ClientSession, error) {
-	return connect(ctx, s.tunnel.URL+"/mcp", http.DefaultClient)
+	return connect(ctx, overHTTP(s.tunnel.URL+"/mcp", http.DefaultClient))
 }
 
-func (s *stage) connectEncrypted(ctx context.Context) (*mcp.ClientSession, error) {
-	return connect(ctx, "http://localhost/mcp", (&channel.Dialer{URL: s.tunnel.URL, Code: s.code}).HTTPClient())
+// connectProxy runs the proxy and connects to it the way Claude Code does,
+// except that both are in this process instead of talking over stdio.
+func (s *stage) connectProxy(ctx context.Context) (*mcp.ClientSession, error) {
+	near, far := mcp.NewInMemoryTransports()
+	ctx, cancel := context.WithCancelCause(ctx)
+	go func() { cancel(proxy.Run(ctx, s.dialer(), far)) }()
+	c, err := connect(ctx, near)
+	if err != nil && ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
+	return c, err
 }
 
 func guess50(ctx context.Context, c *mcp.ClientSession) (string, error) {
@@ -137,7 +154,7 @@ func plain(ctx context.Context, out string) error {
 	if err != nil {
 		return err
 	}
-	show(s.tunnel.Events())
+	show(s.tunnel.Events(), "client")
 	fmt.Println("\nThe client got:", got)
 	return search(s.tunnel, filepath.Join(out, "plain.raw"), true)
 }
@@ -149,8 +166,8 @@ func encrypted(ctx context.Context, out string) error {
 		return err
 	}
 	defer s.stop()
-	fmt.Println("\nSecond channel, which the tunnel never sees: you copy this code from the server to the client:", s.code)
-	c, err := s.connectEncrypted(ctx)
+	fmt.Println("\nSecond channel, which the tunnel never sees: you copy this code from the server to the proxy:", s.code)
+	c, err := s.connectProxy(ctx)
 	if err != nil {
 		return err
 	}
@@ -159,14 +176,15 @@ func encrypted(ctx context.Context, out string) error {
 	if err != nil {
 		return err
 	}
-	show(s.tunnel.Events())
+	show(s.tunnel.Events(), "proxy")
 	fmt.Println("\nThe client got:", got)
 	return search(s.tunnel, filepath.Join(out, "encrypted.raw"), false, string(s.code))
 }
 
-func show(events []faketunnel.Event) {
+// show prints what passed, naming whoever is at the near end of the tunnel.
+func show(events []faketunnel.Event, near string) {
 	for _, e := range events {
-		fmt.Printf("\n[%s] ", e.Direction)
+		fmt.Printf("\n[%s] ", strings.Replace(e.Direction.String(), "client", near, 1))
 		if e.HTTP == "" {
 			fmt.Print(faketunnel.Describe(e.Data))
 			continue
@@ -221,9 +239,9 @@ func impersonate(ctx context.Context, _ string) error {
 
 	d := &channel.Dialer{URL: "http://" + ln.Addr().String(), Code: channel.NewCode()}
 	if _, err = d.Dial(ctx); !errors.Is(err, channel.ErrWrongPeer) {
-		return fmt.Errorf("the client accepted an impostor (err=%v)", err)
+		return fmt.Errorf("the proxy accepted an impostor (err=%v)", err)
 	}
-	fmt.Println("REFUSED by the client:", rootCause(err))
+	fmt.Println("REFUSED by the proxy:", rootCause(err))
 	return nil
 }
 
@@ -256,7 +274,7 @@ func tamper(ctx context.Context, _ string) error {
 		return err
 	}
 	defer e.stop()
-	ec, err := e.connectEncrypted(ctx)
+	ec, err := e.connectProxy(ctx)
 	if err != nil {
 		return err
 	}
@@ -270,7 +288,7 @@ func tamper(ctx context.Context, _ string) error {
 	if got, err := guess50(ctx, ec); err == nil {
 		return fmt.Errorf("a changed answer was accepted: %s", got)
 	} else {
-		fmt.Println("With encryption, one bit changed: REFUSED by the client:", rootCause(err))
+		fmt.Println("With encryption, one bit changed: REFUSED by the proxy:", rootCause(err))
 	}
 	return nil
 }
@@ -304,7 +322,7 @@ func replay(ctx context.Context, _ string) error {
 		return err
 	}
 	defer e.stop()
-	ec, err := e.connectEncrypted(ctx)
+	ec, err := e.connectProxy(ctx)
 	if err != nil {
 		return err
 	}
@@ -345,14 +363,15 @@ func stranger(ctx context.Context, _ string) error {
 }
 
 func lostAnswer(ctx context.Context, _ string) error {
-	title("7. The answer gets lost and the client tries again")
+	title("7. The answer gets lost and the call is sent again")
 	for _, numbered := range []bool{false, true} {
 		s, err := newStage(true)
 		if err != nil {
 			return err
 		}
 		defer s.stop()
-		c, err := s.connectEncrypted(ctx)
+		// The proxy does not number its calls, so this scene does without it.
+		c, err := connect(ctx, overHTTP("http://localhost/mcp", s.dialer().HTTPClient()))
 		if err != nil {
 			return err
 		}

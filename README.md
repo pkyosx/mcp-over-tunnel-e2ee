@@ -18,10 +18,12 @@ Once a tunnel has decrypted HTTPS, it is holding plain HTTP. So the demo runs ov
 
 ## Connect it to Claude Code
 
-From the folder you cloned, install both programs. They go to `$(go env GOPATH)/bin`, which has to be on your `PATH`:
+Claude Code is the MCP client. You add two programs: the MCP server on your own computer, and a proxy next to Claude Code that does the encryption.
+
+From the folder you cloned, install both. They go to `$(go env GOPATH)/bin`, which has to be on your `PATH`:
 
 ```bash
-go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-client
+go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-proxy
 ```
 
 Start the server:
@@ -36,15 +38,15 @@ It prints a code and the command that adds it to Claude Code. Leave it running, 
 Code: K7QXM2VHD4RZT6WNB3JYPC5LGE
 
 Add it to Claude Code:
-  claude mcp add my-mcp --env MCP_E2EE_CODE=K7QXM2VHD4RZT6WNB3JYPC5LGE -- mcp-e2ee-client http://127.0.0.1:8787
+  claude mcp add my-mcp --env MCP_E2EE_CODE=K7QXM2VHD4RZT6WNB3JYPC5LGE -- mcp-e2ee-proxy http://127.0.0.1:8787
 ```
 
-Any other MCP host can run `mcp-e2ee-client` as a stdio server with the same environment variable. The code works like a password: whoever has it can connect.
+Any other MCP client can run `mcp-e2ee-proxy` as a stdio server with the same environment variable. The code works like a password: whoever has it can connect.
 
 | To… | Do this |
 | --- | --- |
 | protect your own MCP server | Start the server with `-forward http://127.0.0.1:3000/mcp` |
-| connect from another computer | Install `mcp-e2ee-client` there too, start the server with `-listen 0.0.0.0:8787`, and use its address in the command |
+| connect from another computer | Install `mcp-e2ee-proxy` there too, start the server with `-listen 0.0.0.0:8787`, and use its address in the command |
 | go through a tunnel | Point the tunnel at the server, and use the tunnel's address in the command. The tunnel has to support WebSockets |
 | keep the same code after a restart | Set `MCP_E2EE_CODE` to it when you start the server. Use a code the server printed, not one you made up |
 
@@ -55,9 +57,10 @@ If a tunnel used to lead straight to your MCP server, close it. Otherwise the un
 | Path | What it does |
 | --- | --- |
 | [`channel/`](channel/channel.go) | The encrypted connection: TLS 1.3 inside a WebSocket, with one code shared by both ends |
-| [`callid/`](callid/callid.go) | Makes a retried tool call run only once. Used by the demo client and the game, not by `mcp-e2ee-client` or `-forward` |
+| [`callid/`](callid/callid.go) | Makes a retried tool call run only once. Used by the demo and the game, not by `mcp-e2ee-proxy` or `-forward` |
 | [`game/`](game/game.go) | The guess-the-number MCP server, built with the official Go SDK |
-| [`cmd/`](cmd) | The server, the client and the demo |
+| [`proxy/`](proxy/proxy.go) | The MCP proxy that runs next to Claude Code and passes tool calls through the channel |
+| [`cmd/`](cmd) | The server, the proxy and the demo |
 | [`internal/faketunnel/`](internal/faketunnel/faketunnel.go) | Sits in the middle of an HTTP connection, looks inside and misbehaves on request |
 
 Run the tests with `go test -race ./...`.

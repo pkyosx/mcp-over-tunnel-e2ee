@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/pkyosx/mcp-over-tunnel-e2ee/channel"
 	"github.com/pkyosx/mcp-over-tunnel-e2ee/game"
@@ -49,14 +50,18 @@ func main() {
 		log.Fatal(err)
 	}
 	address := ln.Addr().(*net.TCPAddr)
-	host := address.String()
+	host, note := address.String(), ""
 	if address.IP.IsUnspecified() {
-		host = fmt.Sprintf("<this computer's address>:%d", address.Port)
+		host = fmt.Sprintf("YOUR-COMPUTER-ADDRESS:%d", address.Port)
+		note = "\nReplace YOUR-COMPUTER-ADDRESS with this computer's address on your network.\n"
 	}
 	fmt.Printf(`Code: %s
 
 Add it to Claude Code:
   claude mcp add my-mcp --env MCP_E2EE_CODE=%s -- mcp-e2ee-client http://%s
-`, code, code, host)
-	log.Fatal(http.Serve(ln, server))
+%s`, code, code, host, note)
+	// Without these, strangers could hold connections open forever. They end once
+	// a request becomes a channel, which has its own.
+	outer := &http.Server{Handler: server, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
+	log.Fatal(outer.Serve(ln))
 }

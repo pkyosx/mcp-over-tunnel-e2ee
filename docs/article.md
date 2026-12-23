@@ -165,11 +165,11 @@ Retry with the same call id: the game counted 1 and the client got {"attempts":1
 
 This only covers automatic resends by the client program. If those fail too and the AI decides to call the tool again, that is a new call with a new ID. For payments, you still need something like an order number to catch duplicates.
 
-Call IDs are this example's own convention, not part of MCP. The code is in [`callid/callid.go`](../callid/callid.go).
+Call IDs are this example's own convention, not part of MCP. Only the demo's client sends them: `mcp-e2ee-client`, which you install below, doesn't, and `-forward` doesn't add duplicate protection to your own server. The code is in [`callid/callid.go`](../callid/callid.go).
 
 ## Connect it to Claude Code
 
-End-to-end encryption needs something running at both ends. Here, that is one small program on each side. Install them from the folder you cloned:
+End-to-end encryption needs something running at both ends. Here, that is one small program on each side. Install them from the folder you cloned. They go to `$(go env GOPATH)/bin`, which has to be on your `PATH`:
 
 ```bash
 go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-client
@@ -206,7 +206,7 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 
 - **When, how much and from where.** The tunnel still sees connection times, traffic size and IP addresses.
 - **Availability.** The tunnel can slow down or cut the connection.
-- **The computers at each end.** The content is in plain text there, next to the private keys.
+- **The computers at each end.** The content is in plain text there, and so is the code.
 - **A leaked code.** Whoever has it can connect, or pose as either end. Treat it like a password: don't send it through the same tunnel, and use a path you already trust. Traffic recorded earlier still can't be decrypted with it, because every connection uses one-time keys.
 - **The program itself.** Get it from a source you trust.
 
@@ -234,11 +234,11 @@ It also shares the limits above. The web page's scripts and the installer for a 
 I kept this example small enough to read in full. For real use, keep in mind:
 
 - **All clients share one code.** To shut out one client, you have to change the code for all of them.
-- **The code changes on every restart.** To keep it, start the server with the same `MCP_E2EE_CODE` environment variable.
+- **The code changes on every restart.** To keep it, start the server with the same `MCP_E2EE_CODE` environment variable. Reuse a code the server printed. One you make up could be guessed.
 - **Call IDs** are kept in memory. They are lost on restart, and only the latest 1,024 are remembered.
 - **Hanging up doesn't cancel** a call that has a call ID. It keeps running so that a resend can collect the result.
 - **Only tools are passed on**, not resources, prompts or progress updates. The list of tools is read once, at startup.
 - **`Authorization` headers aren't supported yet**, so it can't connect to an MCP server that needs a token.
-- **There is no connection limit.** Strangers can't get in, but they can use up resources by opening many connections, each for up to 15 seconds.
+- **There is no connection limit.** Strangers can't get in, but they can use up resources by opening many connections, each for about 20 seconds.
 
 Spotted a mistake? Please [open an issue](https://github.com/pkyosx/mcp-over-tunnel-e2ee/issues).

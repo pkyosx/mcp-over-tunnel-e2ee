@@ -44,9 +44,9 @@ Any other MCP host can run `mcp-e2ee-client` as a stdio server with the same env
 | To… | Do this |
 | --- | --- |
 | protect your own MCP server | Start the server with `-forward http://127.0.0.1:3000/mcp` |
-| connect from another computer | Start the server with `-listen 0.0.0.0:8787` and use its address in the command |
+| connect from another computer | Install `mcp-e2ee-client` there too, start the server with `-listen 0.0.0.0:8787`, and use its address in the command |
 | go through a tunnel | Point the tunnel at the server, and use the tunnel's address in the command. The tunnel has to support WebSockets |
-| keep the same code after a restart | Set `MCP_E2EE_CODE` to it when you start the server |
+| keep the same code after a restart | Set `MCP_E2EE_CODE` to it when you start the server. Use a code the server printed, not one you made up |
 
 If a tunnel used to lead straight to your MCP server, close it. Otherwise the unencrypted way in stays open.
 
@@ -55,7 +55,7 @@ If a tunnel used to lead straight to your MCP server, close it. Otherwise the un
 | Path | What it does |
 | --- | --- |
 | [`channel/`](channel/channel.go) | The encrypted connection: TLS 1.3 inside a WebSocket, with one code shared by both ends |
-| [`callid/`](callid/callid.go) | Makes a retried tool call run only once |
+| [`callid/`](callid/callid.go) | Makes a retried tool call run only once. Used by the demo client and the game, not by `mcp-e2ee-client` or `-forward` |
 | [`game/`](game/game.go) | The guess-the-number MCP server, built with the official Go SDK |
 | [`cmd/`](cmd) | The server, the client and the demo |
 | [`internal/faketunnel/`](internal/faketunnel/faketunnel.go) | Sits in the middle of an HTTP connection, looks inside and misbehaves on request |

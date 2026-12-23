@@ -165,11 +165,11 @@ Retry with the same call id: the game counted 1 and the client got {"attempts":1
 
 這只能處理 client 程式的自動重送。如果重送也失敗，AI 決定再呼叫一次，那就是新的呼叫，會有新的編號。付款這類操作，還是要靠訂單號碼之類的資料來防止重複。
 
-呼叫編號是這個範例自己的做法，不是 MCP 的標準。程式在 [`callid/callid.go`](../callid/callid.go)。
+呼叫編號是這個範例自己的做法，不是 MCP 的標準。只有 demo 的 client 會送出編號；下面要安裝的 `mcp-e2ee-client` 不會，`-forward` 也不會替你的 server 防止重複。程式在 [`callid/callid.go`](../callid/callid.go)。
 
 ## 接上 Claude Code
 
-端對端加密需要兩端都執行一個程式。在這個範例裡，兩端各是一個小程式。在剛才 clone 的資料夾裡安裝：
+端對端加密需要兩端都執行一個程式。在這個範例裡，兩端各是一個小程式。在剛才 clone 的資料夾裡安裝，程式會放在 `$(go env GOPATH)/bin`，這個資料夾要在你的 `PATH` 裡：
 
 ```bash
 go install ./cmd/mcp-e2ee-server ./cmd/mcp-e2ee-client
@@ -206,7 +206,7 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 
 - **連線的時間、大小和來源**：tunnel 還是看得到你何時連線、傳了多少，以及 IP 位址。
 - **連線不中斷**：tunnel 可以拖慢或切斷連線。
-- **兩端的電腦**：內容在那裡是明文，私鑰也在那裡。
+- **兩端的電腦**：內容在那裡是明文，code 也在那裡。
 - **外洩的 code**：拿到 code 的人可以連線，也可以冒充任何一端。請把它當成密碼：不要經過同一條 tunnel 傳送，改用你已經信任的管道。不過，之前錄下的流量仍然解不開，因為每次連線都用一次性的金鑰。
 - **程式本身**：請從可信的來源取得。
 
@@ -234,11 +234,11 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 我刻意把範例寫得很小，讓你可以整份讀完。要正式使用，請留意：
 
 - **所有 client 共用一組 code**：想擋掉其中一個，就得幫全部的 client 換 code。
-- **每次重新啟動都會換 code**：想沿用同一組，啟動 server 時設定相同的環境變數 `MCP_E2EE_CODE`。
+- **每次重新啟動都會換 code**：想沿用同一組，啟動 server 時設定相同的環境變數 `MCP_E2EE_CODE`。請沿用 server 印過的 code，自己編的可能被猜中。
 - **呼叫編號**：只存在記憶體裡，重新啟動就會消失，而且只記得最近 1,024 筆。
 - **斷線不等於取消**：有編號的呼叫會繼續執行，這樣重送時才拿得到結果。
 - **只轉送工具**：不包含 resources、prompts 和進度更新，工具清單也只在啟動時讀取一次。
 - **還不支援 `Authorization` 標頭**：所以無法連到需要 token 的 MCP server。
-- **沒有連線數上限**：陌生人進不來，但可以大量開連線來占用資源，每條最多 15 秒。
+- **沒有連線數上限**：陌生人進不來，但可以大量開連線來占用資源，每條大約 20 秒。
 
 發現錯誤的話，歡迎[開 issue](https://github.com/pkyosx/mcp-over-tunnel-e2ee/issues) 告訴我。

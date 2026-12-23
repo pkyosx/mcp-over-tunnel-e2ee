@@ -181,7 +181,7 @@ func TestParseCode(t *testing.T) {
 	if got, err := channel.ParseCode(" " + string(want) + "\n"); err != nil || got != want {
 		t.Fatalf("got %q, %v", got, err)
 	}
-	for _, bad := range []string{"", "correct horse battery staple", string(want[:20]), strings.ToLower(string(want))} {
+	for _, bad := range []string{"", "correct horse battery staple", string(want[:20]), string(want) + "A", strings.ToLower(string(want))} {
 		if _, err := channel.ParseCode(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}

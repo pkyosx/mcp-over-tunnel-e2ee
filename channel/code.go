@@ -34,7 +34,7 @@ func NewCode() Code { return Code(rand.Text()) }
 // a code a person made up would not be safe.
 func ParseCode(s string) (Code, error) {
 	s = strings.TrimSpace(s)
-	if len(s) < len(NewCode()) || strings.Trim(s, codeAlphabet) != "" {
+	if len(s) != len(NewCode()) || strings.Trim(s, codeAlphabet) != "" {
 		return "", errors.New("not a code printed by the server")
 	}
 	return Code(s), nil

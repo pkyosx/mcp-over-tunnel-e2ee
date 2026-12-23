@@ -149,7 +149,7 @@ func encrypted(ctx context.Context, out string) error {
 		return err
 	}
 	defer s.stop()
-	fmt.Println("\nSecond channel: you copy the code from the server to the client yourself:", s.code)
+	fmt.Println("\nSecond channel, which the tunnel never sees: you copy this code from the server to the client:", s.code)
 	c, err := s.connectEncrypted(ctx)
 	if err != nil {
 		return err

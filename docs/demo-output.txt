@@ -29,7 +29,7 @@ Searching everything the tunnel saw:
 
 ━━ 2. The same guess with inner encryption: what the tunnel sees
 
-Second channel: you copy the code from the server to the client yourself: AXMCHXM336HO4G5I5TPIZJSTDO
+Second channel, which the tunnel never sees: you copy this code from the server to the client: AXMCHXM336HO4G5I5TPIZJSTDO
 
 [client → server] GET /channel HTTP/1.1
     Accept-Encoding: gzip

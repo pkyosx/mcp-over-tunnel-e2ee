@@ -67,9 +67,9 @@ The tunnel can't be trusted to deliver a public key, because it could swap the k
 - **First channel: the tunnel.** It carries everything else, including both public keys.
 - **Second channel: you.** The server prints a random code when it starts. You copy it to the client yourself, and it never goes through the tunnel.
 
-From the code, each end can work out which long-term public key the other must have. When a key arrives through the tunnel, the end checks it against the code and hangs up if it was swapped. That is how a public key can cross a channel you don't trust.
+From the code, each end can work out which long-term public key the other must have. When that key arrives through the tunnel, the end checks it against the code and hangs up if it was swapped. The signature made with it then vouches for the one-time key. That is how a public key can cross a channel you don't trust.
 
-You have probably done this before. The one-time code in OffiCraft's install command and the password you type to add a browser do the same job.
+OffiCraft uses the same idea. Its install command carries a one-time code and what the machine needs to recognize the server, so the two can check each other. Once OffiCraft requires its encrypted channel, the password you type to add a browser does this too, without ever being sent.
 
 ![Encryption flow](assets/flow.en.svg)
 
@@ -142,7 +142,7 @@ The full output is in [`demo-output.txt`](demo-output.txt). The random values an
 
 ## What if the tunnel attacks?
 
-Hiding the content isn't enough. The tunnel also shouldn't be able to impersonate anyone or change anything. The demo tries it all:
+Hiding the content isn't enough. The tunnel also shouldn't be able to impersonate anyone or change anything. The demo tries every attack below against the encrypted version:
 
 | The tunnel… | Without encryption | With encryption |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ Paste that command into another terminal, and ask Claude to play guess-the-numbe
 mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 ```
 
-**To go through a tunnel**, point it at `mcp-e2ee-server` and replace the address in the command with the tunnel's. Both http and https work. Then close any tunnel that leads straight to your MCP server, or the unencrypted way in stays open.
+**To go through a tunnel**, point it at `mcp-e2ee-server` and replace the address in the command with the tunnel's. Both http and https work. If Claude Code runs on another computer, install `mcp-e2ee-client` there too. Then close any tunnel that leads straight to your MCP server, or the unencrypted way in stays open.
 
 **When it won't work:** the client has to be able to run a program. If all it takes is a URL, there is nowhere to add this layer. Claude's custom connectors, for example, [connect from Anthropic's cloud](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
@@ -239,6 +239,6 @@ I kept this example small enough to read in full. For real use, keep in mind:
 - **Hanging up doesn't cancel** a call that has a call ID. It keeps running so that a resend can collect the result.
 - **Only tools are passed on**, not resources, prompts or progress updates. The list of tools is read once, at startup.
 - **`Authorization` headers aren't supported yet**, so it can't connect to an MCP server that needs a token.
-- **There is no connection limit.** Strangers can't get in, but they can use up resources by opening many connections, each for about 20 seconds.
+- **There is no connection limit.** Strangers can't get in, but they can use up resources by opening many connections. One that goes quiet is closed after about 20 seconds.
 
 Spotted a mistake? Please [open an issue](https://github.com/pkyosx/mcp-over-tunnel-e2ee/issues).

@@ -62,6 +62,6 @@ Add it to Claude Code:
 %s`, code, code, host, note)
 	// Without these, strangers could hold connections open forever. They end once
 	// a request becomes a channel, which has its own.
-	outer := &http.Server{Handler: server, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
+	outer := &http.Server{Handler: server, ReadTimeout: 15 * time.Second, IdleTimeout: 15 * time.Second}
 	log.Fatal(outer.Serve(ln))
 }

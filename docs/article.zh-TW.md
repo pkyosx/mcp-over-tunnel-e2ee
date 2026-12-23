@@ -67,9 +67,9 @@ HTTPS 的安全來自 TLS，而 TLS 靠的是這幾個概念：
 - **第一條通道是 tunnel**：其他內容都走這裡，包括雙方的公鑰。
 - **第二條通道是你自己**：server 啟動時會印出一組隨機的 code，由你複製到 client，不經過 tunnel。
 
-有了 code，兩端就能算出對方該有哪一把長期公鑰。公鑰從 tunnel 送到時，拿 code 一比對，被掉包就斷線。這樣一來，公鑰就算經過不可信的通道，也能安全送達。
+有了 code，兩端就能算出對方該有哪一把長期公鑰。這把公鑰從 tunnel 送到時，拿 code 一比對，被掉包就斷線。再用它驗證簽章，就能確認一次性公鑰也沒被換掉。這樣一來，公鑰就算經過不可信的通道，也能安全送達。
 
-這種做法其實很常見。OffiCraft 安裝指令裡的一次性代碼，以及加入新瀏覽器時輸入的密碼，做的都是同一件事。
+OffiCraft 也用同樣的概念。安裝指令裡有一次性代碼，以及辨認 server 所需的資訊，讓機器和 server 能互相確認。要求只走加密通道之後，加入新瀏覽器時輸入的密碼也有同樣的作用，而且密碼不會傳出去。
 
 ![加密流程圖](assets/flow.zh.svg)
 
@@ -142,7 +142,7 @@ tunnel 拿到了兩把公鑰，還是算不出密鑰。之後全部都是密文�
 
 ## 如果 tunnel 主動攻擊？
 
-光是看不到內容還不夠，也不能讓它冒充別人或竄改內容。demo 會逐一嘗試：
+光是看不到內容還不夠，也不能讓它冒充別人或竄改內容。下面每一種攻擊，demo 都會對加密的版本試一次：
 
 | tunnel 的動作 | 沒有加密 | 有加密 |
 | --- | --- | --- |
@@ -198,7 +198,7 @@ Add it to Claude Code:
 mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 ```
 
-**要經過 tunnel**，把 tunnel 指向 `mcp-e2ee-server`，再把指令裡的網址換成 tunnel 的網址，http 或 https 都可以。接著關掉直接通往 MCP server 的 tunnel，否則沒加密的入口還開著。
+**要經過 tunnel**，把 tunnel 指向 `mcp-e2ee-server`，再把指令裡的網址換成 tunnel 的網址，http 或 https 都可以。如果 Claude Code 在另一台電腦上，那台也要安裝 `mcp-e2ee-client`。接著關掉直接通往 MCP server 的 tunnel，否則沒加密的入口還開著。
 
 **不適用的情況**：client 必須能執行程式。只能填網址的 client，沒有地方加這一層。例如 Claude 的 custom connector，就是[從 Anthropic 的雲端連過來](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)。
 
@@ -239,6 +239,6 @@ mcp-e2ee-server -forward http://127.0.0.1:3000/mcp
 - **斷線不等於取消**：有編號的呼叫會繼續執行，這樣重送時才拿得到結果。
 - **只轉送工具**：不包含 resources、prompts 和進度更新，工具清單也只在啟動時讀取一次。
 - **還不支援 `Authorization` 標頭**：所以無法連到需要 token 的 MCP server。
-- **沒有連線數上限**：陌生人進不來，但可以大量開連線來占用資源，每條大約 20 秒。
+- **沒有連線數上限**：陌生人進不來，但可以大量開連線來占用資源。沒有動靜的連線，大約 20 秒後會關閉。
 
 發現錯誤的話，歡迎[開 issue](https://github.com/pkyosx/mcp-over-tunnel-e2ee/issues) 告訴我。
